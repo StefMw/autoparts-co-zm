@@ -1,0 +1,261 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --header-h: 64px;
+  /* System font stack: native look on every OS (SF on iOS/macOS, Roboto on
+     Android, Segoe UI on Windows), zero download cost, no FOUT, and no
+     build-time network dependency. Consumed by tailwind.config fontFamily.sans. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  @apply bg-ink-50 text-ink-800 antialiased;
+}
+
+/* Native-app feel on touch devices */
+a, button, [role="button"], input, select, textarea, label {
+  touch-action: manipulation;
+}
+
+/* Room for the bottom tab bar (mobile nav) - the class is toggled by
+   the BottomNav client component. Only applies below the lg breakpoint:
+   on desktop the tab bar is hidden, so no phantom gap below the footer. */
+@media (max-width: 1023px) {
+  body.has-tabbar {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Room for the sticky listing action bar (mobile) */
+body.has-listing-bar {
+  padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 1024px) {
+  body.has-listing-bar { padding-bottom: 0; }
+}
+
+/* ---------- Dashboard native-app chrome (mobile) ----------
+   Toggled by the DashboardAppShell client component: inside /dashboard the
+   marketing header/footer are hidden below the lg breakpoint and the screen
+   is filled by the dashboard's own app bar + bottom tab bar, so a logged-in
+   phone user gets a full-screen, native-application experience. */
+@media (max-width: 1023px) {
+  body.has-dashbar {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+  body.dash-chrome header.app-header,
+  body.dash-chrome footer.site-footer {
+    display: none;
+  }
+  body.dash-chrome main { min-height: 100dvh; }
+}
+/* Standalone PWA: keep the dashboard app bar clear of the status bar/notch */
+@media (display-mode: standalone) and (max-width: 1023px) {
+  body.dash-chrome {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+/* Scroll lock while the "More" bottom sheet is open */
+body.sheet-open { overflow: hidden; }
+
+/* When installed as a standalone app: respect the notch / status bar and
+   disable accidental pull-to-refresh, like a native app */
+@media (display-mode: standalone) {
+  html { overscroll-behavior-y: none; }
+  header.app-header { padding-top: env(safe-area-inset-top, 0px); }
+}
+
+/* ---------- Native-app feel on phones ---------- */
+
+/* Momentum scrolling + rubber-band feel for app-style carousels */
+.snap-strip {
+  overscroll-behavior-x: contain;
+}
+
+/* Sheets and dialogs: fixed elements keep clear of the mobile browser UI */
+.bottom-tabbar,
+.app-header,
+.dash-appbar,
+.dash-tabbar {
+  /* Avoid the iOS blurred-edge artifacts over scrolled content */
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+}
+
+/* Comfortable, thumb-reachable tap targets on touch devices */
+@media (pointer: coarse) {
+  .btn-sm { min-height: 36px; }
+  .btn { min-height: 42px; }
+}
+
+/* Elegant focus (keyboard users) without flashing outlines on tap */
+:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+
+/* Slightly larger press feedback for cards on touch screens */
+@media (pointer: coarse) {
+  .card-hover:active { transform: scale(0.985); transition: transform 120ms ease; }
+}
+
+/* 16px form controls on phones - prevents iOS Safari auto-zoom on focus */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+/* Typography scale */
+h1, h2, h3 {
+  @apply font-semibold tracking-tight text-ink-900;
+}
+
+/* Component classes live in @layer components so Tailwind utilities
+   (hidden, flex, px-*, etc.) can override them responsively. */
+@layer components {
+/* Form controls base */
+.input {
+  @apply w-full rounded-lg border border-ink-300 bg-white px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:bg-ink-100;
+}
+.input-error {
+  @apply border-red-400 focus:border-red-500 focus:ring-red-100;
+}
+.label {
+  @apply mb-1.5 block text-sm font-medium text-ink-700;
+}
+.hint {
+  @apply mt-1 text-xs text-ink-500;
+}
+
+/* Buttons */
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60;
+}
+.btn-primary {
+  @apply btn bg-brand-600 text-white hover:bg-brand-700 focus:ring-brand-300 shadow-sm;
+}
+.btn-dark {
+  @apply btn bg-ink-900 text-white hover:bg-ink-800 focus:ring-ink-400 shadow-sm;
+}
+.btn-outline {
+  @apply btn border border-ink-300 bg-white text-ink-700 hover:bg-ink-50 focus:ring-ink-200;
+}
+.btn-ghost {
+  @apply btn text-ink-600 hover:bg-ink-100 focus:ring-ink-200;
+}
+.btn-danger {
+  @apply btn bg-red-600 text-white hover:bg-red-700 focus:ring-red-300 shadow-sm;
+}
+.btn-sm {
+  @apply px-2.5 py-1.5 text-xs rounded-md;
+}
+.btn-lg {
+  @apply px-6 py-3 text-base rounded-xl;
+}
+
+/* Cards */
+.card {
+  @apply rounded-xl border border-ink-200 bg-white shadow-card;
+}
+.card-hover {
+  @apply card transition hover:shadow-lift hover:-translate-y-0.5;
+}
+
+/* Chips */
+.chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
+}
+
+/* Tables */
+.table-th {
+  @apply px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-500 bg-ink-50 border-b border-ink-200;
+}
+.table-td {
+  @apply px-3 py-2.5 text-sm text-ink-700 border-b border-ink-100 align-middle;
+}
+
+/* Skeletons */
+.skeleton {
+  @apply animate-pulse rounded-md bg-ink-200;
+}
+} /* end @layer components */
+
+/* Sidebar links */
+.side-link {
+  @apply flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900;
+}
+.side-link-active {
+  @apply bg-brand-50 text-brand-700 hover:bg-brand-50 hover:text-brand-700;
+}
+
+/* Prose for CMS pages */
+.prose-simple p { @apply mb-4 leading-relaxed text-ink-700; }
+.prose-simple h2 { @apply mt-8 mb-3 text-xl; }
+.prose-simple ul { @apply mb-4 list-disc pl-6 text-ink-700 space-y-1; }
+
+/* Hide scrollbar for horizontal strips */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Horizontal snap strips (app-style carousels) */
+.snap-strip {
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+}
+.snap-strip > * { scroll-snap-align: start; }
+
+/* Tables stay usable on small screens instead of blowing the layout */
+@media (max-width: 640px) {
+  .table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* ---------- Hero / marketing helpers ---------- */
+.hero-grid {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M48 .5H.5V48' fill='none' stroke='%23ffffff' stroke-opacity='0.055'/%3E%3C/svg%3E");
+}
+.text-gradient-brand {
+  background: linear-gradient(93deg, #fdba74 0%, #f97316 42%, #d20f15 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@keyframes ap-fade-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ap-fade-up { animation: ap-fade-up 0.7s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+.ap-d1 { animation-delay: 0.06s; }
+.ap-d2 { animation-delay: 0.16s; }
+.ap-d3 { animation-delay: 0.28s; }
+.ap-d4 { animation-delay: 0.42s; }
+@keyframes ap-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+.ap-float { animation: ap-float 7s ease-in-out infinite; }
+.ap-float-slow { animation: ap-float 9s ease-in-out 0.9s infinite; }
+@keyframes ap-swap {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ap-swap { animation: ap-swap 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+@keyframes ap-sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.ap-sheet-up { animation: ap-sheet-up 0.28s cubic-bezier(0.22, 0.61, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .ap-fade-up, .ap-float, .ap-float-slow, .ap-swap, .ap-sheet-up { animation: none; }
+}

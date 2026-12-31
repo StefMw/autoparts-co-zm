@@ -1,0 +1,217 @@
+AUTOPARTS.CO.ZM — FIXED HOSTING PACKAGE (v6)
+======================================
+
+WHY THE PREVIOUS DEPLOYMENT FAILED
+----------------------------------
+The previous ZIP had package.json inside the nested autoparts/ folder,
+while your hosting panel ran npm in /var/www/vhosts/iwnd-624.imbra/site1.
+That folder did not contain package.json, producing ENOENT.
+
+BUILD ERROR "Property 'verified' is missing in type ... HeroShowcaseItem"
+------------------------------------------------------------------------
+If you saw this error during the hosting build, the application folder
+still contained the LEFTOVER nested autoparts/ folder from the very first
+deployment. The Next.js build type-checks every .tsx file it can see
+(tsconfig include "**/*.tsx"), so the OLD nested autoparts/src/app/page.tsx
+was compiled against the NEW root-level code and failed.
+
+FIX: DELETE the old nested autoparts/ folder (and any other leftover
+files) before extracting this package — see the steps below. This package
+also hardens tsconfig.json (exclude: ["node_modules", "autoparts"]) so a
+leftover nested folder can never break the build again.
+
+THIS PACKAGE FIXES THAT STRUCTURE
+---------------------------------
+The Next.js project is now at the ZIP root. After extracting the ZIP
+contents directly into your hosting application directory, that folder
+will contain package.json, package-lock.json, app.js, prisma/, src/,
+public/, and db/.
+
+PLESK / IMBRA NODE.JS SETTINGS
+-----------------------------
+Application root: /var/www/vhosts/iwnd-624.imbra/site1
+Application startup file: app.js
+Node.js version: 20.x or 22.x (22.x recommended)
+Application mode: production
+Application URL: your domain
+
+CRITICAL: CLEAN THE APPLICATION FOLDER FIRST
+---------------------------------------------
+1. In the panel file manager (or SSH), go to
+   /var/www/vhosts/iwnd-624.imbra/site1
+2. DELETE these leftovers if present:
+   - the entire nested  autoparts/  folder (old broken structure)
+   - the  .next/  folder (stale build output)
+   - old  node_modules/  (optional; npm ci reinstalls cleanly)
+3. Then extract the CONTENTS of this ZIP directly into site1.
+   Do NOT leave the files inside another nested folder.
+
+INSTALL / BUILD (run from the application root)
+------------------------------------------------
+npm ci
+npm run build
+
+Then restart the Node.js application in the hosting panel.
+The supplied app.js can also install dependencies and build on first
+start, but running the commands above from the panel terminal is more
+reliable. The first install/build can take several minutes.
+
+If your panel has a Node.js application configuration screen, set the
+startup file to app.js and the application root to the folder containing
+package.json. Do not point the application root at the parent folder.
+
+DATABASE
+--------
+This package includes db/custom.db for demo/testing and .env points to it.
+For a real production launch, configure a persistent production database
+(PostgreSQL recommended) and set DATABASE_URL in the panel environment.
+Do not delete db/custom.db while using the bundled SQLite database.
+
+PAYMENTS — DPO PAY (ZAMBIA)
+---------------------------
+DPO Pay is integrated alongside Flutterwave and ZynlePay
+(Admin > Payments > Providers). It ships in sandbox mode; to go live:
+1. Admin > Payments > Providers > DPO > enter your CompanyToken and
+   ServiceType (from the DPO merchant dashboard), switch mode to live.
+2. Set the webhook URL in the DPO dashboard to
+   https://your-domain/api/webhooks/dpo
+   (optional: store a webhook secret; every push is re-verified
+   server-side via verifyToken regardless).
+
+NEW MOBILE APP DASHBOARDS (v6)
+------------------------------
+Every account type - seller, breaking yard, buyer, fleet, mechanic, garage
+and administrator - now gets a native-app style mobile dashboard matching
+the approved design concept: dark app bar with the new logo, bottom tab
+bar (Dashboard - primary section - Messages - Notifications - More),
+business identity card with verification badge and plan, welcome banner
+with the role's main action, live stat cards with weekly deltas, quick
+action shortcuts and dark-headed list sections. All figures, listings,
+enquiries and bookings are loaded from the logged-in user's REAL account
+data, and each account type has its own layout and permissions. The
+desktop experience keeps the full sidebar layout.
+
+BRAND ASSETS REFRESHED
+----------------------
+All logos were rebuilt to the new Autoparts.co.zm identity (orange gear +
+car emblem, "Autoparts.co.zm - Zambia's Automotive Marketplace"): site
+logo, dark-background logo, favicon, PWA icons, iOS splash screens and
+the social share cover. Brand files are now served with must-revalidate
+caching, so the new logo appears immediately after deployment - if your
+browser still shows the old one, do a single hard refresh (Ctrl+Shift+R)
+or clear site data.
+
+EMAIL SERVER (SMTP) — FULLY CONFIGURED AND LIVE-TESTED
+------------------------------------------------------
+The platform sends all emails (verification codes, receipts, notifications,
+password resets, admin alerts) through YOUR OWN Imbra email server. This
+package ships ready to deliver: the server values AND the mailbox password
+are already saved — encrypted in the bundled database (Admin > Email centre
+> Settings) and in .env (SMTP_PASS) — so email delivery works the moment
+the app starts. No panel step is required.
+
+  Mail server host:  imbra.email
+  Port:              465
+  Encryption:        SSL/TLS
+  Username:          noreply@autoparts.co.zm  (FULL mailbox address)
+  From name:         Autoparts.co.zm
+  From email:        noreply@autoparts.co.zm
+
+LIVE-TESTED against imbra.email:465: test email, welcome email,
+verification-code email and resend-code email all delivered (server
+response "250 Ok: queued"). Your domain's SPF record (v=spf1 mx -all)
+authorises the Imbra server to send as autoparts.co.zm.
+
+IF THE MAILBOX PASSWORD EVER CHANGES: update it under Admin > Email centre
+> Settings ("Save email settings" — the database configuration always wins)
+or on the SMTP_PASS= line in .env, then restart the app. "Send a test
+email" on the same page sends a real message to any address you enter and
+shows the mail server's exact response on failure
+(e.g. "535 Incorrect authentication data", "connect ECONNREFUSED ...") so
+you can fix the setting and retry immediately.
+
+WHILE EMAIL IS NOT CONFIGURED (e.g. the password was cleared): Admin >
+Email centre shows a red banner "Emails are not being delivered to users."
+the moment the platform is in sandbox mode, so it can never silently
+pretend to send. Emails are still rendered, queued and logged (Admin >
+Email centre > Logs) — they are just not delivered until a working
+password is saved again.
+
+VERIFICATION CODES ("RESEND CODE")
+----------------------------------
+New accounts receive a 6-digit code by email at /verify, and the verify
+screen has a "Resend code" link. Resending is throttled to one email per
+minute per account and shows a green confirmation (plus a 60-second
+countdown) so users always know whether a new code went out. Codes also
+power the forgot-password flow.
+
+NOTE FOR SITES DEPLOYED FROM EARLIER PACKAGES
+---------------------------------------------
+If the previous package's database was deployed, Admin > Email centre >
+Settings may still hold a stale TEST configuration pointing at
+127.0.0.1:2525 (which produces "connect ECONNREFUSED 127.0.0.1:2525").
+This package ships with that row removed and the provider reset to
+Auto-detect, AND the code now protects you either way:
+
+  * A mail server host of 127.0.0.1 / localhost is ignored for delivery
+    (email falls back to the clearly-labelled sandbox simulator instead of
+    failing every send with ECONNREFUSED), and the settings form refuses to
+    save such a host with a plain-English explanation - loopback addresses
+    point back at the web server itself, which never runs your mail server.
+  * Connection failures are translated into actionable guidance, e.g.
+    "ECONNREFUSED ... - the server refused the connection. The host or port
+    is wrong... Check the Outgoing server (SMTP) hostname and port from your
+    email provider (e.g. imbra.email, port 465 with SSL/TLS) and save again."
+
+If you already deployed the old database, simply open Admin > Email centre >
+Settings, replace host/port with imbra.email / 465, enter the mailbox
+username + password, and save - the stale row is overwritten. (Developers
+testing against a local mail sink can opt out of the guard with
+ALLOW_LOCAL_SMTP=1 in the environment.)
+
+Other providers: "Auto-detect" uses Resend when RESEND_API_KEY is set,
+otherwise your SMTP server once configured, otherwise the built-in email
+transport that records mail in the admin log until a real server is
+configured. The admin panel choice always overrides EMAIL_PROVIDER in .env.
+Typical alternatives: Gmail Workspace smtp.gmail.com:587 STARTTLS with an
+App Password; Zoho smtp.zoho.com:587. The nodemailer dependency is already
+in package.json - nothing extra to install.
+
+PAYMENTS ARE REAL ONLY - NO SIMULATIONS
+---------------------------------------
+There is no payment simulator anywhere in this build. Two ways a payment
+can be confirmed, nothing else:
+
+1. LIVE GATEWAY (online): Admin > Payment Management > Payment Providers ->
+   pick Flutterwave / ZynlePay / DPO, enter your real merchant credentials,
+   switch mode to "Live" and enable it. Card / Airtel Money / MTN / Zamtel
+   then appear at checkout; the customer authorises on their phone or on the
+   gateway hosted page; confirmation arrives via the signature-verified
+   webhook and is re-checked against the provider API before any service
+   activates. Until you configure this, card / wallet methods simply do not
+   appear at checkout.
+2. OFFLINE TRANSFER + ADMIN VERIFICATION: checkout shows "Bank transfer /
+   Manual transfer" with your payment instructions (editable under Admin >
+   Payments > Settings, setting payments.manual_instructions). The customer
+   pays you directly from their phone/bank app and submits the transaction
+   reference from Billing. The payment stays "Awaiting verification" and
+   activates ONLY after you open Admin > Payments > transaction > "Confirm
+   payment received". Confirm only after you see the money in your account.
+
+Set your instructions before launch, e.g.:
+  "Pay to Autoparts.co.zm - Airtel Money: 0977 000 000 (name), or bank
+   XYZ account 0123456789 - then submit the transaction ID below."
+
+
+SECURITY BEFORE GOING LIVE
+--------------------------
+The included .env contains bootstrap/demo secrets. Replace AUTH_SECRET,
+APP_ENCRYPTION_KEY, SETUP_TOKEN and CRON_SECRET with fresh random values
+before public production use. Set NEXT_PUBLIC_SITE_URL to your actual
+HTTPS domain and rebuild. After creating the first super-admin at
+/admin/setup, remove SETUP_TOKEN and restart.
+
+HEALTH CHECK
+------------
+GET /health should return HTTP 200 when the app and database are healthy.
+

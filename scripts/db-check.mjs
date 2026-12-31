@@ -1,0 +1,16 @@
+import { PrismaClient } from "@prisma/client";
+import { loadDotEnv, prismaOptions } from "./lib/db-url.mjs";
+loadDotEnv();
+const p = new PrismaClient(prismaOptions());
+const total = await p.product.count();
+const demo = await p.product.count({ where: { isDemo: true } });
+const withReal = await p.product.count({ where: { isDemo: true, images: { some: { url: { startsWith: "/demo/parts/" } } } } });
+const noImg = await p.product.count({ where: { images: { none: {} } } });
+const donors = await p.donorVehicle.count({ where: { isDemo: true } });
+const donorParts = await p.donorVehiclePart.count();
+const cats = await p.category.count();
+const users = await p.user.count();
+console.log(JSON.stringify({ total, demo, withReal, noImg, donors, donorParts, cats, users }, null, 1));
+const sample = await p.product.findMany({ where: { isDemo: true }, take: 5, select: { title: true, price: true, images: { orderBy: { sortOrder: "asc" }, take: 3, select: { url: true } } } });
+console.log(JSON.stringify(sample, null, 1));
+await p.$disconnect();

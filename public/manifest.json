@@ -1,0 +1,23 @@
+{
+  "name": "Autoparts.co.zm - Zambia's Automotive Marketplace",
+  "short_name": "Autoparts",
+  "description": "Spare parts, breaking yards, mechanics and garages across Zambia. One request, many quotations.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/favicon.ico?v=5", "sizes": "48x48", "type": "image/x-icon" },
+    { "src": "/icons/icon-192.png?v=5", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png?v=5", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512-maskable.png?v=5", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Request a Part", "url": "/request-a-part" },
+    { "name": "Spare Parts", "url": "/spare-parts" },
+    { "name": "Find a Mechanic", "url": "/mechanics" },
+    { "name": "My Dashboard", "url": "/dashboard" }
+  ],
+  "categories": ["shopping", "automotive", "business"]
+}

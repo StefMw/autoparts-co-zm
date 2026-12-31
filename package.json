@@ -1,0 +1,55 @@
+{
+  "name": "autoparts-co-zm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Autoparts.co.zm - Zambia's Automotive Marketplace: classifieds, breaking yards, mechanics, bookings, parts requests and monetization platform",
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 3000",
+    "build": "prisma generate && next build",
+    "start": "next start -H 0.0.0.0 -p ${PORT:-3000}",
+    "lint": "next lint",
+    "db:push": "prisma db push",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:seed:ref": "tsx prisma/seed.ts --reference",
+    "db:reset": "prisma db push --force-reset && tsx prisma/seed.ts",
+    "db:reset:ref": "prisma db push --force-reset && tsx prisma/seed.ts --reference",
+    "test:emails": "TSX_TSCONFIG_PATH=./scripts/tsconfig.test.json tsx scripts/test-email-flow.ts",
+    "setup": "npm run db:push && npm run db:seed"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.16.2",
+    "bcryptjs": "^2.4.3",
+    "clsx": "^2.1.1",
+    "jose": "^5.9.6",
+    "lucide-react": "^0.454.0",
+    "next": "^15.5.4",
+    "nodemailer": "^7.0.13",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^2.5.4",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.9.0",
+    "@types/nodemailer": "^7.0.12",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "prisma": "^6.16.2",
+    "tailwindcss": "^3.4.15",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  },
+  "allowScripts": {
+    "@prisma/engines@6.19.3": true,
+    "esbuild@0.28.2": true,
+    "prisma@6.19.3": true
+  }
+}

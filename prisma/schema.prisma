@@ -1,0 +1,1727 @@
+// ============================================================
+// AUTOPARTS.CO.ZM - DATABASE SCHEMA
+// Zambia's Automotive Marketplace
+//
+// DEV: runs on SQLite for zero-config startup.
+// PROD: switch datasource provider to "postgresql" (docs/deployment.md).
+// All prices are stored as Float in ZMW (Kwacha); rounding is
+// centralised in src/lib/money.ts.
+// Admin/audit cross-references (decidedById, verifiedById...) are
+// plain scalars by design to keep the relation graph simple.
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------- Enums ----------------
+
+enum UserRole {
+  BUYER
+  SELLER
+  MECHANIC
+  GARAGE
+  BREAKING_YARD
+  FLEET
+  ADMIN
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+  MODERATOR
+  FINANCE
+  SUPPORT
+  VERIFICATION_OFFICER
+  ADVERTISING_MANAGER
+  CONTENT_MANAGER
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+  PENDING
+}
+
+enum ProductCondition {
+  BRAND_NEW
+  USED
+  REFURBISHED
+  RECONDITIONED
+  DAMAGED_PARTS
+}
+
+enum PartOrigin {
+  GENUINE_OEM
+  AFTERMARKET
+  EITHER
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  PAUSED
+  SOLD
+  EXPIRED
+  REJECTED
+}
+
+enum PriceType {
+  FIXED
+  NEGOTIABLE
+  OFFER
+}
+
+enum SellerKind {
+  INDIVIDUAL
+  SHOP
+  DEALER
+}
+
+enum FuelType {
+  PETROL
+  DIESEL
+  HYBRID
+  ELECTRIC
+  LPG
+}
+
+enum Transmission {
+  MANUAL
+  AUTOMATIC
+  CVT
+  AMT
+  DCT
+}
+
+enum DriveType {
+  FWD
+  RWD
+  AWD
+  FOUR_WD
+}
+
+enum DonorStatus {
+  IN_YARD
+  DISMANTLING
+  PARTS_AVAILABLE
+  COMPLETED
+}
+
+enum PartState {
+  USED
+  REFURBISHED
+  RECONDITIONED
+  DAMAGED
+}
+
+enum DonorPartStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+}
+
+enum BookingStatus {
+  PENDING
+  QUOTED
+  ACCEPTED
+  REJECTED
+  IN_PROGRESS
+  COMPLETED
+  CONFIRMED
+  CANCELLED
+  DISPUTED
+}
+
+enum ServiceLocationType {
+  WORKSHOP
+  MOBILE
+  BOTH
+}
+
+enum ServicePriceType {
+  FIXED
+  FROM
+  QUOTE
+}
+
+enum RequestType {
+  PART
+  FLEET
+}
+
+enum RequestUrgency {
+  NORMAL
+  URGENT
+}
+
+enum RequestStatus {
+  OPEN
+  QUOTED
+  FULFILLED
+  CLOSED
+  CANCELLED
+}
+
+enum QuotationStatus {
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum PaymentPurpose {
+  SUBSCRIPTION
+  LISTING_FEE
+  PROMOTION
+  LEAD_CREDITS
+  BOOKING
+  BOOKING_COMMISSION
+  ADVERTISING
+  VERIFICATION
+  STOREFRONT
+  OTHER
+}
+
+enum PaymentProviderName {
+  MANUAL
+  FLUTTERWAVE
+  ZYNLEPAY
+  DPO
+}
+
+enum PaymentMethod {
+  MANUAL
+  MTN_MOMO
+  AIRTEL_MONEY
+  ZAMTEL_KWACHA
+  BANK_TRANSFER
+  CARD
+  CASH
+  OTHER
+}
+
+// Full transaction lifecycle (task 35E). Legacy values kept for
+// existing rows: PENDING/PROCESSING/AWAITING_VERIFICATION/COMPLETED.
+enum PaymentStatus {
+  CREATED
+  INITIATED
+  PENDING
+  AWAITING_CUSTOMER_ACTION
+  AWAITING_VERIFICATION
+  PROCESSING
+  SUCCESSFUL
+  COMPLETED
+  FAILED
+  CANCELLED
+  EXPIRED
+  REFUND_PENDING
+  PARTIALLY_REFUNDED
+  REFUNDED
+  RECONCILIATION_REQUIRED
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum BadgeType {
+  VERIFIED_SELLER
+  VERIFIED_MECHANIC
+  VERIFIED_GARAGE
+  VERIFIED_BREAKING_YARD
+}
+
+enum CampaignStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  PAUSED
+  ENDED
+  REJECTED
+}
+
+enum LeadReason {
+  PURCHASE
+  SUBSCRIPTION_GRANT
+  SPEND
+  REFUND
+  ADMIN_ADJUST
+}
+
+enum PlanAudience {
+  SELLER
+  MECHANIC
+  GARAGE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PromotionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum ConversationContext {
+  PRODUCT
+  REQUEST
+  BOOKING
+  GENERAL
+}
+
+enum ReviewTarget {
+  SELLER
+  MECHANIC
+  GARAGE
+  BREAKING_YARD
+}
+
+enum ReportTarget {
+  LISTING
+  USER
+  REVIEW
+  MESSAGE
+  REQUEST
+  YARD_PART
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+}
+
+// ---------------- Identity & Profiles ----------------
+
+model User {
+  id                    String        @id @default(cuid())
+  email                 String        @unique
+  phone                 String?       @unique
+  passwordHash          String
+  name                  String
+  role                  UserRole      @default(BUYER)
+  adminRole             AdminRole?
+  accountStatus         AccountStatus @default(ACTIVE)
+  emailVerified         Boolean       @default(false)
+  phoneVerified         Boolean       @default(false)
+  avatarUrl             String?
+  townId                String?
+  provinceId            String?
+  about                 String?
+  // OTP / recovery
+  verificationCode      String?
+  verificationExpiresAt DateTime?
+  resetToken            String?
+  resetExpiresAt        DateTime?
+  // referral
+  referralCode          String?       @unique
+  // notification prefs JSON
+  notifyPrefs           String?
+  // bumped on password change/reset — invalidates all previously issued sessions
+  tokenVersion          Int           @default(0)
+  // additional business roles held by this account (JSON array of UserRole strings).
+  // Spec Part 4.1: one account may hold several business roles.
+  extraRoles            String?
+  lastLoginAt           DateTime?
+  isDemo                Boolean       @default(false)
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  town     Town?     @relation("UserTown", fields: [townId], references: [id])
+  province Province? @relation("UserProvince", fields: [provinceId], references: [id])
+
+  sellerProfile   SellerProfile?
+  yardProfile     BreakingYardProfile?
+  mechanicProfile MechanicProfile?
+  garageProfile   GarageProfile?
+  fleetProfile    FleetProfile?
+  verifications   BusinessVerification[]
+  bookingsMade    Booking[]
+  partsRequests   PartsRequest[]
+  conversationsA  Conversation[]         @relation("ConvBuyer")
+  conversationsB  Conversation[]         @relation("ConvSeller")
+  favourites      Favourite[]
+  savedSearches   SavedSearch[]
+  reviewsWritten  Review[]
+  subscriptions   Subscription[]
+  leadLedger      LeadTransaction[]
+  adCampaigns     AdCampaign[]
+  payments        Payment[]
+  notifications   Notification[]
+  emailPreference EmailPreference?
+}
+
+model SellerProfile {
+  id           String     @id @default(cuid())
+  userId       String     @unique
+  businessName String
+  slug         String     @unique
+  kind         SellerKind @default(SHOP)
+  description  String?
+  logoUrl      String?
+  coverUrl     String?
+  phone        String?
+  whatsapp     String?
+  website      String?
+  addressText  String?
+  provinceId   String?
+  districtId   String?
+  townId       String?
+  openingHours String? // JSON
+  socials      String? // JSON
+  ratingAvg    Float      @default(0)
+  ratingCount  Int        @default(0)
+  isVerified   Boolean    @default(false)
+  storeEnabled Boolean    @default(false)
+  views        Int        @default(0)
+  isDemo       Boolean    @default(false)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id])
+  province   Province?   @relation("SellerProvince", fields: [provinceId], references: [id])
+  district   District?   @relation("SellerDistrict", fields: [districtId], references: [id])
+  town       Town?       @relation("SellerTown", fields: [townId], references: [id])
+  products   Product[]
+  quotations Quotation[]
+  reviews    Review[]
+}
+
+model BreakingYardProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  name         String
+  slug         String   @unique
+  description  String?
+  logoUrl      String?
+  coverUrl     String?
+  phone        String?
+  whatsapp     String?
+  addressText  String?
+  provinceId   String?
+  districtId   String?
+  townId       String?
+  openingHours String?
+  ratingAvg    Float    @default(0)
+  ratingCount  Int      @default(0)
+  isVerified   Boolean  @default(false)
+  views        Int      @default(0)
+  isDemo       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id])
+  province      Province?      @relation("YardProvince", fields: [provinceId], references: [id])
+  district      District?      @relation("YardDistrict", fields: [districtId], references: [id])
+  town          Town?          @relation("YardTown", fields: [townId], references: [id])
+  donorVehicles DonorVehicle[]
+  products      Product[]
+  quotations    Quotation[]
+  reviews       Review[]
+}
+
+model MechanicProfile {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  displayName     String
+  slug            String    @unique
+  bio             String?
+  specialties     String? // JSON array
+  qualifications  String? // JSON array
+  photos          String? // JSON array
+  yearsExperience Int       @default(0)
+  mobileService   Boolean   @default(false)
+  serviceRadiusKm Int?      @default(15)
+  hourlyRate      Float?
+  provinceId      String?
+  districtId      String?
+  townId          String?
+  coverageAreas   String? // JSON array of area names
+  openingHours    String? // JSON
+  ratingAvg       Float     @default(0)
+  ratingCount     Int       @default(0)
+  isVerified      Boolean   @default(false)
+  views           Int       @default(0)
+  featuredUntil   DateTime?
+  isDemo          Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user         User                   @relation(fields: [userId], references: [id])
+  province     Province?              @relation("MechProvince", fields: [provinceId], references: [id])
+  district     District?              @relation("MechDistrict", fields: [districtId], references: [id])
+  town         Town?                  @relation("MechTown", fields: [townId], references: [id])
+  services     Service[]
+  bookings     Booking[]
+  reviews      Review[]
+  availability MechanicAvailability[]
+}
+
+model GarageProfile {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  name          String
+  slug          String    @unique
+  description   String?
+  logoUrl       String?
+  coverUrl      String?
+  phone         String?
+  whatsapp      String?
+  addressText   String?
+  provinceId    String?
+  districtId    String?
+  townId        String?
+  openingHours  String? // JSON
+  staffCount    Int?
+  ratingAvg     Float     @default(0)
+  ratingCount   Int       @default(0)
+  isVerified    Boolean   @default(false)
+  views         Int       @default(0)
+  featuredUntil DateTime?
+  isDemo        Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id])
+  province Province? @relation("GarageProvince", fields: [provinceId], references: [id])
+  district District? @relation("GarageDistrict", fields: [districtId], references: [id])
+  town     Town?     @relation("GarageTown", fields: [townId], references: [id])
+  services Service[]
+  bookings Booking[]
+  reviews  Review[]
+}
+
+model FleetProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  companyName  String
+  slug         String   @unique
+  industry     String? // transport, mining, construction, logistics...
+  fleetSize    Int?
+  vehicleTypes String? // JSON array
+  contactPhone String?
+  addressText  String?
+  townId       String?
+  isVerified   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User  @relation(fields: [userId], references: [id])
+  town Town? @relation("FleetTown", fields: [townId], references: [id])
+}
+
+model BusinessVerification {
+  id           String             @id @default(cuid())
+  userId       String
+  badgeType    BadgeType
+  businessName String
+  regNumber    String?
+  tpin         String?
+  nrcNumber    String?
+  addressText  String?
+  documents    String? // JSON array of file urls
+  status       VerificationStatus @default(PENDING)
+  adminNote    String?
+  decidedById  String?
+  decidedAt    DateTime?
+  expiresAt    DateTime?
+  feeRef       String? // payment reference for paid verification
+  createdAt    DateTime           @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([status])
+}
+
+// ---------------- Geography ----------------
+
+model Province {
+  id        String  @id @default(cuid())
+  name      String  @unique
+  code      String  @unique
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  districts District[]
+  towns     Town[]
+  users     User[]                @relation("UserProvince")
+  sellers   SellerProfile[]       @relation("SellerProvince")
+  yards     BreakingYardProfile[] @relation("YardProvince")
+  mechanics MechanicProfile[]     @relation("MechProvince")
+  garages   GarageProfile[]       @relation("GarageProvince")
+  products  Product[]
+}
+
+model District {
+  id         String  @id @default(cuid())
+  name       String
+  provinceId String
+  aliases    String? // comma separated
+  active     Boolean @default(true)
+
+  province  Province              @relation(fields: [provinceId], references: [id])
+  towns     Town[]
+  sellers   SellerProfile[]       @relation("SellerDistrict")
+  yards     BreakingYardProfile[] @relation("YardDistrict")
+  mechanics MechanicProfile[]     @relation("MechDistrict")
+  garages   GarageProfile[]       @relation("GarageDistrict")
+  products  Product[]
+
+  @@unique([name, provinceId])
+  @@index([provinceId])
+}
+
+model Town {
+  id         String  @id @default(cuid())
+  name       String
+  districtId String
+  provinceId String
+  aliases    String? // comma separated
+  lat        Float?
+  lng        Float?
+  isMajor    Boolean @default(false)
+  active     Boolean @default(true)
+
+  district  District              @relation(fields: [districtId], references: [id])
+  province  Province              @relation(fields: [provinceId], references: [id])
+  areas     Area[]
+  users     User[]                @relation("UserTown")
+  sellers   SellerProfile[]       @relation("SellerTown")
+  yards     BreakingYardProfile[] @relation("YardTown")
+  mechanics MechanicProfile[]     @relation("MechTown")
+  garages   GarageProfile[]       @relation("GarageTown")
+  products  Product[]
+  requests  PartsRequest[]
+  fleets    FleetProfile[]        @relation("FleetTown")
+  bookings  Booking[]
+
+  @@unique([name, districtId])
+  @@index([provinceId])
+  @@index([districtId])
+}
+
+model Area {
+  id      String  @id @default(cuid())
+  name    String
+  townId  String
+  aliases String?
+
+  town Town @relation(fields: [townId], references: [id], onDelete: Cascade)
+
+  @@unique([name, townId])
+  @@index([townId])
+}
+
+// ---------------- Vehicles ----------------
+
+model VehicleMake {
+  id        String  @id @default(cuid())
+  name      String  @unique
+  slug      String  @unique
+  aliases   String? // comma separated searchable aliases
+  logoUrl   String?
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+  kind      String  @default("car") // car | truck | bike | plant
+
+  models          VehicleModel[]
+  products        Product[]
+  compatibilities ProductCompatibility[]
+  donorVehicles   DonorVehicle[]
+}
+
+model VehicleModel {
+  id       String  @id @default(cuid())
+  makeId   String
+  name     String
+  slug     String
+  yearFrom Int?
+  yearTo   Int?
+  bodyType String? // SEDAN, HATCHBACK, SUV...
+  popular  Boolean @default(false)
+  active   Boolean @default(true)
+
+  make            VehicleMake            @relation(fields: [makeId], references: [id])
+  engines         VehicleEngine[]
+  products        Product[]
+  compatibilities ProductCompatibility[]
+  donorVehicles   DonorVehicle[]
+
+  @@unique([makeId, name])
+  @@index([makeId])
+}
+
+model VehicleEngine {
+  id          String        @id @default(cuid())
+  modelId     String
+  size        String? // e.g. "2.5"
+  fuel        FuelType?
+  code        String? // e.g. 2KD-FTV
+  trans       Transmission?
+  drive       DriveType?
+  description String?
+  yearFrom    Int?
+  yearTo      Int?
+
+  model           VehicleModel           @relation(fields: [modelId], references: [id])
+  products        Product[]
+  compatibilities ProductCompatibility[]
+
+  @@index([modelId])
+}
+
+model UserVehicle {
+  id        String   @id @default(cuid())
+  userId    String
+  makeId    String
+  modelId   String
+  engineId  String?
+  year      Int?
+  regPlate  String?
+  nickname  String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---------------- Catalogue ----------------
+
+model Category {
+  id        String  @id @default(cuid())
+  name      String
+  slug      String  @unique
+  icon      String? // lucide icon name
+  parentId  String?
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  parent   Category?  @relation("CatParent", fields: [parentId], references: [id])
+  children Category[] @relation("CatParent")
+  products Product[]
+}
+
+model Product {
+  id                    String           @id @default(cuid())
+  slug                  String           @unique
+  title                 String
+  description           String
+  price                 Float
+  priceType             PriceType        @default(NEGOTIABLE)
+  condition             ProductCondition
+  partOrigin            PartOrigin       @default(EITHER)
+  brand                 String?
+  partNumber            String?
+  oemNumber             String?
+  altPartNumbers        String?
+  stockQty              Int              @default(1)
+  deliveryAvailable     Boolean          @default(false)
+  collectionAvailable   Boolean          @default(true)
+  deliveryNote          String?
+  categoryId            String
+  // ownership: either a seller profile or a breaking yard
+  sellerId              String?
+  yardId                String?
+  sellerKind            SellerKind       @default(INDIVIDUAL)
+  donorPartId           String? // scalar reference to DonorVehiclePart
+  makeId                String?
+  modelId               String?
+  engineId              String?
+  yearFrom              Int?
+  yearTo                Int?
+  provinceId            String?
+  districtId            String?
+  townId                String?
+  areaText              String?
+  status                ListingStatus    @default(PENDING_APPROVAL)
+  rejectReason          String?
+  expiresAt             DateTime?
+  featuredUntil         DateTime?
+  homepageFeaturedUntil DateTime?
+  urgentUntil           DateTime?
+  topSearchUntil        DateTime?
+  categoryFeaturedUntil DateTime?
+  views                 Int              @default(0)
+  enquiryCount          Int              @default(0)
+  favouriteCount        Int              @default(0)
+  offerCount            Int              @default(0)
+  isDemo                Boolean          @default(false)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  category        Category               @relation(fields: [categoryId], references: [id])
+  seller          SellerProfile?         @relation(fields: [sellerId], references: [id])
+  yard            BreakingYardProfile?   @relation(fields: [yardId], references: [id])
+  province        Province?              @relation(fields: [provinceId], references: [id])
+  district        District?              @relation(fields: [districtId], references: [id])
+  town            Town?                  @relation(fields: [townId], references: [id])
+  make            VehicleMake?           @relation(fields: [makeId], references: [id])
+  model           VehicleModel?          @relation(fields: [modelId], references: [id])
+  engine          VehicleEngine?         @relation(fields: [engineId], references: [id])
+  images          ProductImage[]
+  compatibilities ProductCompatibility[]
+  offers          Offer[]
+  viewsLog        ListingViewLog[]
+  promotions      ListingPromotion[]
+
+  @@index([status, categoryId])
+  @@index([townId])
+  @@index([makeId, modelId])
+  @@index([sellerId])
+  @@index([yardId])
+  @@index([status, featuredUntil])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  url       String
+  alt       String?
+  sortOrder Int     @default(0)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model ProductCompatibility {
+  id        String  @id @default(cuid())
+  productId String
+  makeId    String?
+  modelId   String?
+  engineId  String?
+  yearFrom  Int?
+  yearTo    Int?
+  note      String?
+
+  product Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  make    VehicleMake?   @relation(fields: [makeId], references: [id])
+  model   VehicleModel?  @relation(fields: [modelId], references: [id])
+  engine  VehicleEngine? @relation(fields: [engineId], references: [id])
+
+  @@index([productId])
+  @@index([modelId])
+}
+
+model ListingViewLog {
+  id        String   @id @default(cuid())
+  productId String
+  userId    String?
+  day       DateTime @default(now())
+  ip        String?
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model Offer {
+  id            String   @id @default(cuid())
+  productId     String
+  buyerId       String
+  amount        Float
+  message       String?
+  status        String   @default("PENDING") // PENDING ACCEPTED REJECTED COUNTERED
+  counterAmount Float?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+// ---------------- Breaking yards ----------------
+
+model DonorVehicle {
+  id         String        @id @default(cuid())
+  yardId     String
+  makeId     String
+  modelId    String
+  year       Int?
+  regPlate   String?
+  vinLast4   String?
+  engineId   String?
+  engineText String?
+  trans      Transmission?
+  bodyType   String?
+  colour     String?
+  mileageKm  Int?
+  status     DonorStatus   @default(IN_YARD)
+  notes      String?
+  images     String? // JSON array of urls
+  isDemo     Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  yard  BreakingYardProfile @relation(fields: [yardId], references: [id])
+  make  VehicleMake         @relation(fields: [makeId], references: [id])
+  model VehicleModel        @relation(fields: [modelId], references: [id])
+  parts DonorVehiclePart[]
+
+  @@index([yardId])
+  @@index([makeId, modelId])
+}
+
+model DonorVehiclePart {
+  id             String          @id @default(cuid())
+  donorVehicleId String
+  name           String
+  categoryId     String?
+  partState      PartState       @default(USED)
+  qualityNote    String?
+  price          Float?
+  priceOnRequest Boolean         @default(false)
+  qty            Int             @default(1)
+  status         DonorPartStatus @default(AVAILABLE)
+  images         String? // JSON array
+  productId      String? // scalar ref to published marketplace Product
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  donorVehicle DonorVehicle @relation(fields: [donorVehicleId], references: [id], onDelete: Cascade)
+
+  @@index([donorVehicleId])
+  @@index([status])
+}
+
+// ---------------- Services & bookings ----------------
+
+model ServiceCategory {
+  id            String  @id @default(cuid())
+  name          String  @unique
+  slug          String  @unique
+  icon          String?
+  description   String?
+  commissionPct Float   @default(8) // configurable per category
+  sortOrder     Int     @default(0)
+  active        Boolean @default(true)
+
+  services Service[]
+  bookings Booking[]
+
+  @@index([slug])
+}
+
+model Service {
+  id           String              @id @default(cuid())
+  providerType UserRole            @default(MECHANIC)
+  mechanicId   String?
+  garageId     String?
+  categoryId   String
+  name         String
+  description  String?
+  priceType    ServicePriceType    @default(QUOTE)
+  priceFixed   Float?
+  priceFrom    Float?
+  durationMins Int?
+  locationType ServiceLocationType @default(WORKSHOP)
+  active       Boolean             @default(true)
+
+  category ServiceCategory  @relation(fields: [categoryId], references: [id])
+  mechanic MechanicProfile? @relation(fields: [mechanicId], references: [id])
+  garage   GarageProfile?   @relation(fields: [garageId], references: [id])
+  bookings Booking[]
+
+  @@index([categoryId])
+  @@index([mechanicId])
+  @@index([garageId])
+}
+
+model MechanicAvailability {
+  id         String  @id @default(cuid())
+  mechanicId String
+  weekday    Int // 0=Mon..6=Sun
+  startMins  Int // minutes from midnight
+  endMins    Int
+  enabled    Boolean @default(true)
+
+  mechanic MechanicProfile @relation(fields: [mechanicId], references: [id], onDelete: Cascade)
+
+  @@unique([mechanicId, weekday, startMins])
+}
+
+model Booking {
+  id               String              @id @default(cuid())
+  ref              String              @unique
+  customerId       String
+  serviceId        String?
+  mechanicId       String?
+  garageId         String?
+  categoryId       String
+  userVehicleId    String?
+  vehicleDesc      String?
+  problemDesc      String?
+  photos           String? // JSON array
+  locationType     ServiceLocationType @default(WORKSHOP)
+  addressText      String?
+  townId           String?
+  scheduledFor     DateTime?
+  quotedAmount     Float?
+  finalAmount      Float?
+  status           BookingStatus       @default(PENDING)
+  commissionPct    Float?
+  commissionAmount Float?
+  paymentId        String?
+  providerNote     String?
+  customerNote     String?
+  cancelReason     String?
+  completedAt      DateTime?
+  confirmedAt      DateTime?
+  isDemo           Boolean             @default(false)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  customer User             @relation(fields: [customerId], references: [id])
+  service  Service?         @relation(fields: [serviceId], references: [id])
+  mechanic MechanicProfile? @relation(fields: [mechanicId], references: [id])
+  garage   GarageProfile?   @relation(fields: [garageId], references: [id])
+  category ServiceCategory  @relation(fields: [categoryId], references: [id])
+  town     Town?            @relation(fields: [townId], references: [id])
+  payment  Payment?         @relation(fields: [paymentId], references: [id])
+  reviews  Review[]
+
+  @@index([customerId])
+  @@index([mechanicId])
+  @@index([garageId])
+  @@index([status])
+}
+
+// ---------------- Parts requests / wanted ads ----------------
+
+model PartsRequest {
+  id           String         @id @default(cuid())
+  ref          String         @unique
+  buyerId      String
+  type         RequestType    @default(PART)
+  title        String
+  description  String
+  categoryId   String?
+  makeId       String?
+  modelId      String?
+  engineId     String?
+  year         Int?
+  partNumber   String?
+  budgetMin    Float?
+  budgetMax    Float?
+  photos       String? // JSON array
+  urgency      RequestUrgency @default(NORMAL)
+  provinceId   String?
+  districtId   String?
+  townId       String?
+  contactPref  String? // PHONE WHATSAPP MESSAGE
+  // fleet maintenance marketplace
+  companyName  String?
+  fleetSize    Int?
+  vehicleTypes String? // JSON array
+  status       RequestStatus  @default(OPEN)
+  quotedCount  Int            @default(0)
+  closesAt     DateTime?
+  isDemo       Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  buyer      User        @relation(fields: [buyerId], references: [id])
+  town       Town?       @relation(fields: [townId], references: [id])
+  quotations Quotation[]
+
+  @@index([status])
+  @@index([buyerId])
+  @@index([type, status])
+}
+
+model Quotation {
+  id           String          @id @default(cuid())
+  requestId    String
+  sellerId     String?
+  yardId       String?
+  price        Float
+  partState    PartState?
+  partOrigin   PartOrigin?
+  leadTimeDays Int?
+  deliveryNote String?
+  note         String?
+  status       QuotationStatus @default(SUBMITTED)
+  leadSpent    Boolean         @default(false)
+  createdAt    DateTime        @default(now())
+
+  request PartsRequest         @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  seller  SellerProfile?       @relation(fields: [sellerId], references: [id])
+  yard    BreakingYardProfile? @relation(fields: [yardId], references: [id])
+
+  @@unique([requestId, sellerId])
+  @@unique([requestId, yardId])
+  @@index([requestId])
+}
+
+// ---------------- Messaging ----------------
+
+model Conversation {
+  id            String              @id @default(cuid())
+  context       ConversationContext @default(PRODUCT)
+  productId     String? // scalar ref
+  requestId     String? // scalar ref
+  bookingId     String? // scalar ref
+  buyerId       String
+  sellerUserId  String
+  title         String?
+  lastMessageAt DateTime            @default(now())
+  buyerUnread   Int                 @default(0)
+  sellerUnread  Int                 @default(0)
+  blockedBy     String?
+  isDemo        Boolean             @default(false)
+  createdAt     DateTime            @default(now())
+
+  buyer    User      @relation("ConvBuyer", fields: [buyerId], references: [id])
+  seller   User      @relation("ConvSeller", fields: [sellerUserId], references: [id])
+  messages Message[]
+
+  @@index([buyerId])
+  @@index([sellerUserId])
+}
+
+model Message {
+  id             String    @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String
+  imageUrl       String?
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+// ---------------- Trust ----------------
+
+model Favourite {
+  id         String   @id @default(cuid())
+  userId     String
+  targetType String // PRODUCT SELLER MECHANIC GARAGE YARD
+  targetId   String // plain id of the target
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, targetType, targetId])
+  @@index([userId])
+}
+
+model SavedSearch {
+  id          String    @id @default(cuid())
+  userId      String
+  name        String
+  queryJson   String
+  alerts      Boolean   @default(true)
+  lastAlertAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model Review {
+  id              String       @id @default(cuid())
+  authorId        String
+  targetType      ReviewTarget
+  sellerId        String?
+  yardId          String?
+  mechanicId      String?
+  garageId        String?
+  bookingId       String?      @unique
+  rating          Int
+  title           String?
+  body            String
+  photos          String?
+  verifiedBooking Boolean      @default(false)
+  reply           String?
+  repliedAt       DateTime?
+  status          String       @default("PUBLISHED") // PUBLISHED HIDDEN PENDING
+  isDemo          Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+
+  author   User                 @relation(fields: [authorId], references: [id])
+  seller   SellerProfile?       @relation(fields: [sellerId], references: [id])
+  yard     BreakingYardProfile? @relation(fields: [yardId], references: [id])
+  mechanic MechanicProfile?     @relation(fields: [mechanicId], references: [id])
+  garage   GarageProfile?       @relation(fields: [garageId], references: [id])
+  booking  Booking?             @relation(fields: [bookingId], references: [id])
+
+  @@index([sellerId])
+  @@index([mechanicId])
+  @@index([garageId])
+  @@index([yardId])
+}
+
+model Report {
+  id             String       @id @default(cuid())
+  reporterId     String?
+  targetType     ReportTarget
+  targetId       String
+  reason         String
+  details        String?
+  status         ReportStatus @default(OPEN)
+  resolutionNote String?
+  handledById    String?
+  createdAt      DateTime     @default(now())
+
+  @@index([status])
+}
+
+// ---------------- Monetization ----------------
+
+model SubscriptionPlan {
+  id                    String       @id @default(cuid())
+  code                  String       @unique
+  audience              PlanAudience
+  name                  String
+  description           String?
+  priceMonthly          Float
+  priceYearly           Float?
+  yearlyDiscountPct     Float?
+  activeListingLimit    Int          @default(3)
+  leadCreditsPerMonth   Int          @default(0)
+  analytics             Boolean      @default(false)
+  bulkUpload            Boolean      @default(false)
+  featuredEligible      Boolean      @default(false)
+  prioritySupport       Boolean      @default(false)
+  storefrontIncluded    Boolean      @default(false)
+  commissionDiscountPct Float        @default(0)
+  badgeColor            String?
+  features              String? // JSON array of feature strings
+  sortOrder             Int          @default(0)
+  active                Boolean      @default(true)
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id               String             @id @default(cuid())
+  userId           String
+  planId           String
+  status           SubscriptionStatus @default(ACTIVE)
+  startedAt        DateTime           @default(now())
+  currentPeriodEnd DateTime
+  autoRenew        Boolean            @default(true)
+  isYearly         Boolean            @default(false)
+  paymentId        String?
+  isDemo           Boolean            @default(false)
+  createdAt        DateTime           @default(now())
+
+  user User             @relation(fields: [userId], references: [id])
+  plan SubscriptionPlan @relation(fields: [planId], references: [id])
+
+  @@index([userId, status])
+}
+
+model PromotionProduct {
+  id           String  @id @default(cuid())
+  code         String  @unique
+  name         String
+  description  String?
+  price        Float
+  durationDays Int
+  appliesTo    String? // JSON array of surfaces
+  sortOrder    Int     @default(0)
+  active       Boolean @default(true)
+}
+
+model ListingPromotion {
+  id        String          @id @default(cuid())
+  productId String
+  promoCode String
+  paymentId String?
+  startedAt DateTime        @default(now())
+  endsAt    DateTime
+  status    PromotionStatus @default(ACTIVE)
+  createdAt DateTime        @default(now())
+
+  product Product  @relation(fields: [productId], references: [id])
+  payment Payment? @relation(fields: [paymentId], references: [id])
+
+  @@index([productId])
+  @@index([status])
+}
+
+model LeadPackage {
+  id        String  @id @default(cuid())
+  name      String
+  credits   Int
+  price     Float
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+}
+
+model LeadTransaction {
+  id           String     @id @default(cuid())
+  userId       String
+  delta        Int
+  reason       LeadReason
+  requestId    String?
+  note         String?
+  balanceAfter Int
+  paymentId    String?
+  createdAt    DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model AdPlacement {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  name        String
+  description String?
+  widthHint   String? // e.g. "728x90"
+  priceWeekly Float
+  active      Boolean @default(true)
+  sortOrder   Int     @default(0)
+  // Spec Part 15.2/15.14 — multi-banner rotation in one placement
+  rotationMode     String @default("PRIORITY") // SEQUENTIAL | RANDOM | WEIGHTED | PRIORITY
+  rotationSeconds  Int    @default(6)          // 3|5|10|15|30|custom
+  // Spec Part 15.8/15.9 — Google AdSense handled separately from sold banners
+  adsenseEnabled   Boolean @default(false)
+  adsenseUnitId    String?
+  adsenseDevices   String? // csv: desktop,tablet,mobile — blank = all
+
+  campaigns AdCampaign[]
+}
+
+model AdCampaign {
+  id           String         @id @default(cuid())
+  advertiserId String
+  placementId  String
+  name         String
+  imageUrl     String?
+  linkUrl      String?
+  htmlSnippet  String?
+  status       CampaignStatus @default(PENDING_REVIEW)
+  startAt      DateTime
+  endAt        DateTime
+  budget       Float?
+  // Spec Part 15.14 — rotation weight & device targeting
+  weight       Int     @default(1)
+  devices      String? // csv subset of: desktop,tablet,mobile — blank = all
+  impressions  Int            @default(0)
+  clicks       Int            @default(0)
+  approvedById String?
+  rejectReason String?
+  createdAt    DateTime       @default(now())
+
+  advertiser User        @relation(fields: [advertiserId], references: [id])
+  placement  AdPlacement @relation(fields: [placementId], references: [id])
+  stats      AdStat[]
+
+  @@index([status])
+  @@index([placementId, status])
+}
+
+model AdStat {
+  id          String   @id @default(cuid())
+  campaignId  String
+  day         DateTime
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+
+  campaign AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, day])
+}
+
+// ---------------- Payments ----------------
+
+model Payment {
+  id                  String              @id @default(cuid())
+  ref                 String              @unique
+  userId              String
+  provider            PaymentProviderName @default(MANUAL)
+  method              PaymentMethod       @default(MANUAL)
+  purpose             PaymentPurpose
+  purposeRef          String? // subscription/booking/product/campaign id
+  amount              Float
+  currency            String              @default("ZMW")
+  status              PaymentStatus       @default(PENDING)
+  meta                String? // JSON
+  providerRef         String?
+  providerResponseRef String? // secondary response/id from the provider (e.g. link id, charge id)
+  attemptCount        Int                 @default(1)
+  failoverNote        String? // why/when a failover happened, for audit
+  customerName        String?
+  customerEmail       String?
+  failureReason       String?
+  providerFee         Float?
+  refundAmount        Float               @default(0)
+  refundedAt          DateTime?
+  receiptNumber       String?             @unique
+  receiptIssuedAt     DateTime?
+  checkoutUrl         String?
+  verificationNote    String?
+  verifiedById        String?
+  verifiedAt          DateTime?
+  expiresAt           DateTime?
+  idempotencyKey      String?             @unique
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  user       User               @relation(fields: [userId], references: [id])
+  bookings   Booking[]
+  promotions ListingPromotion[]
+  events     PaymentEvent[]
+  refunds    Refund[]
+
+  @@index([userId, status])
+  @@index([status])
+  @@index([purpose])
+  @@index([provider, createdAt])
+}
+
+model Refund {
+  id          String    @id @default(cuid())
+  paymentId   String
+  amount      Float
+  reason      String?
+  status      String    @default("PENDING") // PENDING COMPLETED REJECTED
+  providerRef String?
+  decidedById String?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+}
+
+model Commission {
+  id        String   @id @default(cuid())
+  bookingId String
+  amount    Float
+  pct       Float
+  status    String   @default("DUE") // DUE INVOICED PAID WAIVED
+  paymentId String?
+  createdAt DateTime @default(now())
+
+  @@index([bookingId])
+}
+
+model Invoice {
+  id        String    @id @default(cuid())
+  ref       String    @unique
+  userId    String
+  paymentId String?
+  items     String // JSON
+  amount    Float
+  status    String    @default("UNPAID") // UNPAID PAID CANCELLED
+  issuedAt  DateTime  @default(now())
+  dueAt     DateTime?
+
+  @@index([userId])
+}
+
+model Coupon {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  type      String    @default("PERCENT") // PERCENT FIXED
+  value     Float
+  appliesTo String? // JSON array of purposes
+  maxUses   Int?
+  usedCount Int       @default(0)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  active    Boolean   @default(true)
+
+  @@index([code])
+}
+
+// ---------------- Growth / content / system ----------------
+
+model Referral {
+  id            String   @id @default(cuid())
+  referrerId    String
+  invitedEmail  String?
+  invitedUserId String?  @unique
+  status        String   @default("PENDING") // PENDING REWARDED
+  rewardAmount  Float?
+  createdAt     DateTime @default(now())
+
+  @@index([referrerId])
+}
+
+model BlogArticle {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  title       String
+  excerpt     String?
+  body        String
+  coverUrl    String?
+  status      ArticleStatus @default(DRAFT)
+  authorId    String?
+  publishedAt DateTime?
+  seoTitle    String?
+  seoDesc     String?
+  views       Int           @default(0)
+
+  @@index([status])
+}
+
+model CmsPage {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  body        String
+  seoTitle    String?
+  seoDesc     String?
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+model HomeSection {
+  id        String  @id @default(cuid())
+  key       String  @unique
+  title     String
+  subtitle  String?
+  enabled   Boolean @default(true)
+  sortOrder Int     @default(0)
+}
+
+model PlatformSetting {
+  key         String   @id
+  value       String // JSON-encoded
+  type        String   @default("string") // string number boolean json
+  group       String   @default("general")
+  label       String?
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model SearchSynonym {
+  id     String @id @default(cuid())
+  term   String @unique
+  mapsTo String
+}
+
+model SearchLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  q         String
+  results   Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([q])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String // ENQUIRY MESSAGE QUOTATION BOOKING PAYMENT SYSTEM SUBSCRIPTION LISTING
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, readAt])
+}
+
+model MessageLog {
+  id        String    @id @default(cuid())
+  channel   String // EMAIL SMS WHATSAPP
+  to        String
+  template  String?
+  subject   String?
+  body      String
+  status    String    @default("QUEUED") // QUEUED SENT FAILED
+  error     String?
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([channel])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  meta       String? // JSON
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+}
+
+// ============================================================
+// EMAIL SYSTEM (task 34) - templates, queue, prefs, alerts
+// ============================================================
+
+model EmailTemplate {
+  key       String   @id // e.g. account.welcome
+  category  String // ACCOUNT SELLER BILLING BUYER ADMIN
+  name      String // human label
+  subject   String
+  heading   String
+  body      String // paragraphs separated by blank lines, {{vars}} supported
+  ctaText   String?
+  ctaUrl    String? // template with {{vars}}, rendered server-side only
+  essential Boolean  @default(false) // security/billing emails that ignore marketing prefs
+  enabled   Boolean  @default(true)
+  variables String? // JSON array of documented variable names
+  updatedAt DateTime @updatedAt
+}
+
+model EmailMessage {
+  id                String       @id @default(cuid())
+  dedupeKey         String?      @unique // idempotency: one email per logical event
+  templateKey       String
+  category          String       @default("TRANSACTIONAL") // TRANSACTIONAL MARKETING ADMIN
+  toEmail           String
+  toUserId          String?
+  subject           String
+  html              String
+  text              String?
+  status            String       @default("QUEUED") // QUEUED SENDING SENT FAILED DEAD SUPPRESSED CANCELLED
+  attempts          Int          @default(0)
+  maxAttempts       Int          @default(5)
+  nextAttemptAt     DateTime     @default(now())
+  lastError         String?
+  provider          String?
+  providerMessageId String?
+  payload           String? // JSON variables snapshot (for resend/audit)
+  createdAt         DateTime     @default(now())
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  bouncedAt         DateTime?
+  openedAt          DateTime?
+  events            EmailEvent[]
+
+  @@index([status, nextAttemptAt])
+  @@index([templateKey])
+  @@index([toEmail])
+  @@index([category, createdAt])
+}
+
+model EmailEvent {
+  id        String   @id @default(cuid())
+  messageId String
+  type      String // SENT DELIVERED OPENED CLICKED BOUNCED COMPLAINED FAILED UNSUBSCRIBED CONSENT_UPDATED TEST_SENT
+  meta      String? // JSON
+  createdAt DateTime @default(now())
+
+  message EmailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@index([type, createdAt])
+}
+
+model EmailPreference {
+  userId            String   @id
+  marketing         Boolean  @default(true)
+  promotions        Boolean  @default(true)
+  productAlerts     Boolean  @default(true)
+  savedSearchAlerts Boolean  @default(true)
+  businessUpdates   Boolean  @default(true)
+  bookingReminders  Boolean  @default(true)
+  unsubscribeToken  String   @unique @default(cuid())
+  consentIp         String?
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model AdminAlertSetting {
+  eventKey String  @id
+  enabled  Boolean @default(true)
+}
+
+// ============================================================
+// PAYMENTS (tasks 35-37) - provider configs, ledger, webhooks,
+// reconciliation, provider health
+// ============================================================
+
+model PaymentProviderConfig {
+  code                    String    @id // FLUTTERWAVE ZYNLEPAY
+  name                    String
+  enabled                 Boolean   @default(false)
+  mode                    String    @default("test") // test live
+  credentialsEnc          String? // AES-256-GCM encrypted JSON {publicKey, secretKey, encryptionKey...}
+  webhookSecretEnc        String?
+  supportedMethods        String? // JSON array of PaymentMethod codes this provider can process
+  connectionStatus        String    @default("NOT_CONFIGURED") // NOT_CONFIGURED SANDBOX CONNECTED ERROR DISABLED
+  lastSuccessfulPaymentAt DateTime?
+  lastWebhookAt           DateTime?
+  lastErrorAt             DateTime?
+  lastError               String?
+  updatedAt               DateTime  @updatedAt
+}
+
+model PaymentEvent {
+  id        String   @id @default(cuid())
+  paymentId String?
+  provider  String?
+  type      String // CREATED ROUTED INITIATED AWAITING_ACTION STATE_CHANGED VERIFIED WEBHOOK_RECEIVED WEBHOOK_DUPLICATE FAILOVER REFUND_REQUESTED REFUNDED EXPIRED PROVIDER_RECORD HEALTH ERROR
+  message   String?
+  data      String? // JSON (immutable audit trail; never credentials)
+  createdAt DateTime @default(now())
+
+  payment Payment? @relation(fields: [paymentId], references: [id])
+
+  @@index([paymentId])
+  @@index([provider, type, createdAt])
+}
+
+model WebhookLog {
+  id             String   @id @default(cuid())
+  provider       String
+  signatureValid Boolean
+  eventType      String?
+  eventId        String? // provider event id for idempotent processing
+  payload        String
+  processed      Boolean  @default(false)
+  error          String?
+  createdAt      DateTime @default(now())
+
+  @@index([provider, createdAt])
+  @@index([eventId])
+}
+
+model ReconciliationIssue {
+  id             String    @id @default(cuid())
+  provider       String
+  type           String // PROVIDER_SUCCESS_NOT_INTERNAL INTERNAL_SUCCESS_NOT_PROVIDER AMOUNT_MISMATCH DUPLICATE_REFERENCE UNMATCHED_REFUND DELAYED_SETTLEMENT
+  paymentRef     String?
+  detail         String?
+  status         String    @default("OPEN") // OPEN RESOLVED IGNORED
+  resolvedById   String?
+  resolutionNote String?
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+
+  @@index([status])
+  @@index([provider, type])
+}
